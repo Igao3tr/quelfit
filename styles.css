@@ -143,6 +143,60 @@ body::after {
   font-size: 1.02rem;
 }
 
+.hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.user-greeting {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-2);
+}
+
+.btn-logout {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: rgba(255, 255, 255, 0.85);
+  color: #2f555a;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-logout:hover {
+  background: #fff;
+}
+
+.data-status {
+  margin-top: 10px;
+  font-size: 0.88rem;
+}
+
+.data-status-error {
+  color: #9a4a2e;
+}
+
+.diet-follow-status {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+  color: #2d6b55;
+  font-weight: 600;
+}
+
+.diet-follow-status-error {
+  color: #9a4a2e;
+}
+
+.diet-save-hint {
+  margin-top: 8px;
+  font-size: 0.82rem;
+}
+
 .hero-tags {
   margin-top: 10px;
   display: flex;

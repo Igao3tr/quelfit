@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quel Fit — Entrar</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./auth.css" />
+  </head>
+  <body class="auth-page">
+    <img class="tucaninho tucaninho-top-left" src="./tucano_gordinho.png" alt="" />
+    <img class="tucaninho tucaninho-top-right" src="./tucano_gordinho.png" alt="" />
+
+    <main class="auth-shell">
+      <header class="hero auth-hero">
+        <h1>Quel Fit</h1>
+        <p>seu quel painel de quel dietas, quel medidas e quel pedaladinhas</p>
+      </header>
+
+      <section class="card auth-card">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab active" data-tab="login" role="tab" aria-selected="true">
+            Entrar
+          </button>
+          <button type="button" class="auth-tab" data-tab="register" role="tab" aria-selected="false">
+            Cadastrar
+          </button>
+        </div>
+
+        <p id="auth-message" class="auth-message" hidden></p>
+
+        <form id="login-form" class="auth-form" autocomplete="on">
+          <label>
+            Usuário
+            <input id="login-user" name="user" type="text" required minlength="3" placeholder="Seu usuário" />
+          </label>
+          <label>
+            Senha
+            <input id="login-password" name="senha" type="password" required minlength="4" placeholder="Sua senha" />
+          </label>
+          <button type="submit" class="btn" id="login-submit">Entrar</button>
+        </form>
+
+        <form id="register-form" class="auth-form hidden" autocomplete="on">
+          <label>
+            Usuário
+            <input id="register-user" name="user" type="text" required minlength="3" placeholder="Escolha um usuário" />
+          </label>
+          <label>
+            Senha
+            <input id="register-password" name="senha" type="password" required minlength="4" placeholder="Mínimo 4 caracteres" />
+          </label>
+          <label>
+            Confirmar senha
+            <input id="register-password-confirm" type="password" required minlength="4" placeholder="Repita a senha" />
+          </label>
+          <button type="submit" class="btn" id="register-submit">Criar conta</button>
+        </form>
+      </section>
+    </main>
+
+    <script src="./config.js"></script>
+    <script src="./supabase-api.js"></script>
+    <script src="./auth.js"></script>
+  </body>
+</html>

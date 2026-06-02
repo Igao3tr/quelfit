@@ -1,6 +1,9 @@
 # Build artifacts
 dist/
 
+# Chave local (use config.example.js como modelo)
+# config.js
+
 # Logs
 *.log
 

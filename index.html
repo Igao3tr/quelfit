@@ -11,6 +11,10 @@
     <img class="tucaninho tucaninho-top-right" src="./tucano_gordinho.png" alt="Tucaninho decorativo" />
     <main class="app-shell">
       <header class="hero">
+        <div class="hero-top">
+          <p id="user-greeting" class="user-greeting"></p>
+          <button type="button" id="logout-btn" class="btn-logout">Sair</button>
+        </div>
         <h1>Quel Fit</h1>
         <p>seu quel painel de quel dietas, quel medidas e quel pedaladinhas</p>
       </header>
@@ -32,7 +36,9 @@
             <tbody id="diet-table-body"></tbody>
           </table>
         </div>
+        <p id="diet-follow-status" class="muted diet-follow-status" hidden></p>
         <button id="diet-save-table" class="btn">Salvar tabela da dieta</button>
+        <p class="muted diet-save-hint">O checkbox “dia seguido” salva na hora. O botão salva só os textos das refeições.</p>
       </section>
 
       <section class="card">
@@ -101,7 +107,15 @@
       </section>
     </main>
 
+    <script src="./config.js"></script>
+    <script src="./decimal-utils.js"></script>
+    <script src="./supabase-api.js"></script>
+    <script src="./session-guard.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script src="./app.js"></script>
+    <script src="./supabase-data.js"></script>
+    <script>
+      bootstrap();
+    </script>
   </body>
 </html>

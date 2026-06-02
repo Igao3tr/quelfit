@@ -11,6 +11,7 @@ const state = {
   dietTable: {},
   dietHistory: [],
   dietFollowByDate: {},
+  dietaId: null,
   measurements: [],
   goals: {
     daily: "",
@@ -55,30 +56,6 @@ function createEmptyDietTable() {
     table[day].followed = false;
   }
   return table;
-}
-
-function loadState() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    state.dietTable = parsed.dietTable || createEmptyDietTable();
-    state.dietHistory = parsed.dietHistory || [];
-    state.dietFollowByDate = parsed.dietFollowByDate || {};
-    state.measurements = parsed.measurements || [];
-    state.goals = parsed.goals || state.goals;
-    state.ridesHistory = parsed.ridesHistory || [];
-    if (!state.ridesHistory.length && parsed.todayRide?.km) {
-      const normalizedDate = parsed.todayRide.date ? parsed.todayRide.date.slice(0, 10) : new Date().toISOString().slice(0, 10);
-      state.ridesHistory = [{ date: normalizedDate, km: parsed.todayRide.km }];
-    }
-  } catch {
-    alert("Não foi possível carregar dados locais do navegador.");
-  }
-}
-
-function saveState() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
 function getWeekStart(dateInput) {
@@ -202,7 +179,7 @@ function getLast30DaysStats() {
     return !Number.isNaN(date.getTime()) && date >= start && date <= now;
   });
 
-  const totalKm = validEntries.reduce((sum, entry) => sum + Number.parseFloat(entry.km || "0"), 0);
+  const totalKm = validEntries.reduce((sum, entry) => sum + (parseDecimal(entry.km) || 0), 0);
   return {
     totalKm,
     daysLogged: validEntries.length,
@@ -210,7 +187,7 @@ function getLast30DaysStats() {
 }
 
 function render30DayGoalStatus() {
-  const monthlyGoal = Number.parseFloat(state.goals.monthly || "0");
+  const monthlyGoal = parseDecimal(state.goals.monthly) || 0;
   const stats = getLast30DaysStats();
   const totalRounded = stats.totalKm.toFixed(1);
 
@@ -280,13 +257,13 @@ function getOrCreateWeekBucket(buckets, weekKey) {
 
 function renderWeeklyReport() {
   const buckets = {};
-  const weeklyGoal = Number.parseFloat(state.goals.weekly || "0");
+  const weeklyGoal = parseDecimal(state.goals.weekly) || 0;
 
   for (const ride of state.ridesHistory) {
     const weekStart = getWeekStart(`${ride.date}T00:00:00`);
     const weekKey = toDateKey(weekStart);
     const bucket = getOrCreateWeekBucket(buckets, weekKey);
-    bucket.rideKm += Number.parseFloat(ride.km || "0");
+    bucket.rideKm += parseDecimal(ride.km) || 0;
     bucket.rideDays += 1;
   }
 
@@ -370,12 +347,12 @@ function getOrCreateMonthBucket(buckets, monthKey) {
 
 function renderMonthlyReport() {
   const buckets = {};
-  const monthlyGoal = Number.parseFloat(state.goals.monthly || "0");
+  const monthlyGoal = parseDecimal(state.goals.monthly) || 0;
 
   for (const ride of state.ridesHistory) {
     const monthKey = getMonthKey(`${ride.date}T00:00:00`);
     const bucket = getOrCreateMonthBucket(buckets, monthKey);
-    bucket.rideKm += Number.parseFloat(ride.km || "0");
+    bucket.rideKm += parseDecimal(ride.km) || 0;
     bucket.rideDays += 1;
   }
 
@@ -383,7 +360,7 @@ function renderMonthlyReport() {
     const monthKey = getMonthKey(measure.createdAt);
     const bucket = getOrCreateMonthBucket(buckets, monthKey);
     const measureDate = new Date(measure.createdAt);
-    const weightValue = Number.parseFloat(measure.weight || "0");
+    const weightValue = parseDecimal(measure.weight) || 0;
 
     if (!bucket.firstWeightEntry || measureDate < new Date(bucket.firstWeightEntry.createdAt)) {
       bucket.firstWeightEntry = { createdAt: measure.createdAt, weight: weightValue };
@@ -597,7 +574,7 @@ function buildDietTableFromDom() {
   return nextTable;
 }
 
-function persistDietFromDom(showFeedback = false) {
+async function persistDietFromDom(showFeedback = false) {
   const nextTable = buildDietTableFromDom();
   for (const day of DAYS) {
     const dayKey = getDateKeyForWeekday(day);
@@ -605,103 +582,179 @@ function persistDietFromDom(showFeedback = false) {
   }
   state.dietTable = nextTable;
   upsertDietWeeklySnapshot(nextTable);
-  saveState();
+
+  await saveMealsToSupabase();
   renderWeeklyReport();
   renderMonthlyReport();
 
   if (showFeedback) {
-    alert("Tabela da dieta salva.");
+    alert("Textos da dieta salvos no Supabase.");
+  }
+}
+
+function showDietFollowStatus(message, isError = false) {
+  const el = document.getElementById("diet-follow-status");
+  if (!el) return;
+  el.hidden = !message;
+  el.textContent = message;
+  el.classList.toggle("diet-follow-status-error", isError);
+}
+
+async function handleDietFollowChange(event) {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.classList.contains("diet-follow-checkbox")) {
+    return;
+  }
+
+  const day = target.dataset.day;
+  if (!day) return;
+
+  const dateKey = getDateKeyForWeekday(day);
+  const checked = target.checked;
+  const previousChecked = !checked;
+
+  state.dietTable[day].followed = checked;
+  state.dietFollowByDate[dateKey] = checked;
+  upsertDietWeeklySnapshot(state.dietTable);
+
+  showDietFollowStatus(`Salvando ${day}...`);
+
+  try {
+    await saveFollowToSupabase(dateKey, checked);
+    showDietFollowStatus(`${day} (${formatDatePtBr(`${dateKey}T12:00:00`)}) salvo.`);
+    renderWeeklyReport();
+    renderMonthlyReport();
+    window.setTimeout(() => showDietFollowStatus(""), 2500);
+  } catch (error) {
+    target.checked = previousChecked;
+    state.dietTable[day].followed = previousChecked;
+    state.dietFollowByDate[dateKey] = previousChecked;
+    showDietFollowStatus(error.message || "Não foi possível salvar o dia seguido.", true);
+    alert(error.message || "Não foi possível salvar o dia seguido. Rode o SQL dieta_dia_seguido no Supabase.");
+  }
+}
+
+async function withSaving(button, action) {
+  if (!button) {
+    await action();
+    return;
+  }
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = "Salvando...";
+  try {
+    await action();
+  } catch (error) {
+    alert(error.message || "Não foi possível salvar no Supabase.");
+    throw error;
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
   }
 }
 
 function setupEvents() {
   elements.dietSaveTable.addEventListener("click", () => {
-    persistDietFromDom(true);
+    withSaving(elements.dietSaveTable, () => persistDietFromDom(true));
   });
 
-  elements.dietTableBody.addEventListener("change", (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLInputElement) || !target.classList.contains("diet-follow-checkbox")) {
-      return;
-    }
-
-    const day = target.dataset.day;
-    if (!day) return;
-    state.dietTable[day].followed = target.checked;
-    state.dietFollowByDate[getDateKeyForWeekday(day)] = target.checked;
-
-    upsertDietWeeklySnapshot(state.dietTable);
-    saveState();
-    renderWeeklyReport();
-    renderMonthlyReport();
-  });
+  document.addEventListener("change", handleDietFollowChange);
 
   elements.measureSave.addEventListener("click", () => {
-    const weight = elements.measureWeight.value.trim();
-    const abdomen = elements.measureAbdomen.value.trim();
-    const waist = elements.measureWaist.value.trim();
+    withSaving(elements.measureSave, async () => {
+      const weight = normalizeDecimalString(elements.measureWeight.value);
+      const abdomen = normalizeDecimalString(elements.measureAbdomen.value);
+      const waist = normalizeDecimalString(elements.measureWaist.value);
 
-    if (!weight || !abdomen || !waist) {
-      alert("Preencha peso, abdominal e cintura.");
-      return;
-    }
-    state.measurements.unshift({
-      id: Date.now().toString(),
-      weight,
-      abdomen,
-      waist,
-      createdAt: new Date().toISOString(),
+      if (!weight || !abdomen || !waist) {
+        alert("Preencha peso, abdominal e cintura.");
+        return;
+      }
+
+      await saveMeasurementToSupabase({ weight, abdomen, waist });
+      elements.measureWeight.value = "";
+      elements.measureAbdomen.value = "";
+      elements.measureWaist.value = "";
+      renderLatestMeasure();
+      renderWeeklyReport();
+      renderMonthlyReport();
+      alert("Medidas salvas no Supabase.");
     });
-    elements.measureWeight.value = "";
-    elements.measureAbdomen.value = "";
-    elements.measureWaist.value = "";
-    saveState();
-    renderLatestMeasure();
-    renderWeeklyReport();
-    renderMonthlyReport();
   });
 
   elements.goalSave.addEventListener("click", () => {
-    state.goals.daily = elements.goalDaily.value.trim();
-    state.goals.weekly = elements.goalWeekly.value.trim();
-    state.goals.monthly = elements.goalMonthly.value.trim();
-    saveState();
-    renderGoals();
-    render30DayGoalStatus();
-    renderWeeklyReport();
-    renderMonthlyReport();
-    alert("Metas salvas.");
+    withSaving(elements.goalSave, async () => {
+      state.goals.daily = normalizeDecimalString(elements.goalDaily.value);
+      state.goals.weekly = normalizeDecimalString(elements.goalWeekly.value);
+      state.goals.monthly = normalizeDecimalString(elements.goalMonthly.value);
+      await saveGoalsToSupabase();
+      renderGoals();
+      render30DayGoalStatus();
+      renderWeeklyReport();
+      renderMonthlyReport();
+      alert("Metas salvas no Supabase.");
+    });
   });
 
   elements.todayRideSave.addEventListener("click", () => {
-    const km = elements.todayRideKm.value.trim();
-    if (!km) {
-      alert("Informe os km pedalados hoje.");
-      return;
-    }
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const existingIndex = state.ridesHistory.findIndex((entry) => entry.date === todayKey);
-    if (existingIndex >= 0) {
-      state.ridesHistory[existingIndex].km = km;
-    } else {
-      state.ridesHistory.unshift({ date: todayKey, km });
-    }
-    state.ridesHistory = state.ridesHistory.slice(0, 120);
-    saveState();
-    renderTodayRide();
-    render30DayGoalStatus();
-    renderWeeklyReport();
-    renderMonthlyReport();
-    alert("Pedalada de hoje salva.");
+    withSaving(elements.todayRideSave, async () => {
+      const km = normalizeDecimalString(elements.todayRideKm.value);
+      if (!km) {
+        alert("Informe os km pedalados hoje.");
+        return;
+      }
+      const todayKey = getTodayKey();
+      const existingIndex = state.ridesHistory.findIndex((entry) => entry.date === todayKey);
+      if (existingIndex >= 0) {
+        state.ridesHistory[existingIndex].km = km;
+      } else {
+        state.ridesHistory.unshift({ date: todayKey, km });
+      }
+      state.ridesHistory = state.ridesHistory.slice(0, 120);
+      await saveRideToSupabase(todayKey, km);
+      renderTodayRide();
+      render30DayGoalStatus();
+      renderWeeklyReport();
+      renderMonthlyReport();
+      alert("Pedalada salva no Supabase.");
+    });
   });
 
   elements.weeklyExportPdf.addEventListener("click", exportWeeklyPdf);
   elements.monthlyExportPdf.addEventListener("click", exportMonthlyPdf);
 }
 
-function bootstrap() {
-  state.dietTable = createEmptyDietTable();
-  loadState();
+function initAuthUi() {
+  const currentUser = requireAuth();
+  if (!currentUser) return false;
+
+  const greeting = document.getElementById("user-greeting");
+  const logoutBtn = document.getElementById("logout-btn");
+  if (greeting) {
+    greeting.textContent = `Olá, ${currentUser.user}`;
+  }
+  if (logoutBtn) {
+    logoutBtn.addEventListener("click", logout);
+  }
+  return true;
+}
+
+function showDataStatus(message, isError = false) {
+  let el = document.getElementById("data-status");
+  if (!el) {
+    el = document.createElement("p");
+    el.id = "data-status";
+    el.className = "muted data-status";
+    const hero = document.querySelector(".hero");
+    if (hero) hero.appendChild(el);
+  }
+  el.textContent = message;
+  el.hidden = !message;
+  el.classList.toggle("data-status-error", isError);
+}
+
+function renderAllViews() {
+  if (!elements.dietTableBody) return;
   renderDietTable();
   renderLatestMeasure();
   renderGoals();
@@ -709,7 +762,29 @@ function bootstrap() {
   render30DayGoalStatus();
   renderWeeklyReport();
   renderMonthlyReport();
-  setupEvents();
 }
 
-bootstrap();
+async function bootstrap() {
+  if (!initAuthUi()) return;
+
+  const session = getSession();
+  if (!session?.id) return;
+
+  state.dietTable = createEmptyDietTable();
+  renderAllViews();
+  setupEvents();
+
+  try {
+    await loadAllFromSupabase(session.id);
+    await migrateLocalStorageToSupabase(session.id);
+    showDataStatus("");
+  } catch (error) {
+    console.error(error);
+    showDataStatus(
+      "Não foi possível sincronizar tudo com o Supabase. Você ainda pode preencher e salvar.",
+      true,
+    );
+  }
+
+  renderAllViews();
+}
