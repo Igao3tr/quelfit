@@ -1,15 +1,16 @@
 const STORAGE_KEY = "quel-fit-web-v2";
-const DAYS = ["Segunda", "Terca", "Quarta", "Quinta", "Sexta", "Sabado", "Domingo"];
+const DAYS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 const MEAL_COLUMNS = [
-  { key: "cafeDaManha", label: "Cafe da manha", time: "09h" },
-  { key: "almoco", label: "Almoco", time: "12h" },
-  { key: "cafeDaTarde", label: "Cafe da tarde", time: "15h" },
+  { key: "cafeDaManha", label: "Café da manhã", time: "09h" },
+  { key: "almoco", label: "Almoço", time: "12h" },
+  { key: "cafeDaTarde", label: "Café da tarde", time: "15h" },
   { key: "janta", label: "Janta", time: "18h" },
 ];
 
 const state = {
   dietTable: {},
   dietHistory: [],
+  dietFollowByDate: {},
   measurements: [],
   goals: {
     daily: "",
@@ -37,7 +38,12 @@ const elements = {
   todayRideSave: document.getElementById("today-ride-save"),
   todayRidePreview: document.getElementById("today-ride-preview"),
   weeklyReportList: document.getElementById("weekly-report-list"),
+  monthlyReportList: document.getElementById("monthly-report-list"),
+  weeklyExportPdf: document.getElementById("weekly-export-pdf"),
+  monthlyExportPdf: document.getElementById("monthly-export-pdf"),
 };
+let latestWeeklyReportRows = [];
+let latestMonthlyReportRows = [];
 
 function createEmptyDietTable() {
   const table = {};
@@ -46,6 +52,7 @@ function createEmptyDietTable() {
     for (const meal of MEAL_COLUMNS) {
       table[day][meal.key] = "";
     }
+    table[day].followed = false;
   }
   return table;
 }
@@ -57,6 +64,7 @@ function loadState() {
     const parsed = JSON.parse(raw);
     state.dietTable = parsed.dietTable || createEmptyDietTable();
     state.dietHistory = parsed.dietHistory || [];
+    state.dietFollowByDate = parsed.dietFollowByDate || {};
     state.measurements = parsed.measurements || [];
     state.goals = parsed.goals || state.goals;
     state.ridesHistory = parsed.ridesHistory || [];
@@ -65,7 +73,7 @@ function loadState() {
       state.ridesHistory = [{ date: normalizedDate, km: parsed.todayRide.km }];
     }
   } catch {
-    alert("Nao foi possivel carregar dados locais do navegador.");
+    alert("Não foi possível carregar dados locais do navegador.");
   }
 }
 
@@ -91,19 +99,51 @@ function formatDatePtBr(date) {
   return new Date(date).toLocaleDateString("pt-BR");
 }
 
+function getTodayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getTodayDayLabel() {
+  const jsDay = new Date().getDay();
+  const index = jsDay === 0 ? 6 : jsDay - 1;
+  return DAYS[index];
+}
+
+function getDateKeyForWeekday(dayLabel, referenceDate = new Date()) {
+  const weekStart = getWeekStart(referenceDate);
+  const dayIndex = DAYS.indexOf(dayLabel);
+  const target = new Date(weekStart);
+  target.setDate(weekStart.getDate() + (dayIndex >= 0 ? dayIndex : 0));
+  return toDateKey(target);
+}
+
+function getMonthKey(dateInput) {
+  const date = new Date(dateInput);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function formatMonthLabel(monthKey) {
+  const [year, month] = monthKey.split("-").map(Number);
+  const date = new Date(year, month - 1, 1);
+  return date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+}
+
 function renderDietTable() {
   elements.dietTableBody.innerHTML = "";
   for (const day of DAYS) {
     const row = document.createElement("tr");
+    row.className = "diet-row";
 
     const dayCell = document.createElement("td");
     dayCell.textContent = day;
     dayCell.className = "diet-day";
+    dayCell.dataset.label = "Dia";
     row.appendChild(dayCell);
 
     for (const meal of MEAL_COLUMNS) {
       const value = state.dietTable[day]?.[meal.key] || "";
       const cell = document.createElement("td");
+      cell.dataset.label = `${meal.label} (${meal.time})`;
       const textarea = document.createElement("textarea");
       textarea.className = "diet-cell";
       textarea.dataset.day = day;
@@ -112,6 +152,22 @@ function renderDietTable() {
       cell.appendChild(textarea);
       row.appendChild(cell);
     }
+
+    const followCell = document.createElement("td");
+    followCell.className = "diet-follow-cell";
+    followCell.dataset.label = "Dia seguido?";
+    const followCheckbox = document.createElement("input");
+    followCheckbox.type = "checkbox";
+    followCheckbox.className = "diet-follow-checkbox";
+    followCheckbox.dataset.day = day;
+    followCheckbox.dataset.role = "followed";
+    const dayDateKey = getDateKeyForWeekday(day);
+    const storedValue = state.dietFollowByDate[dayDateKey];
+    followCheckbox.checked = typeof storedValue === "boolean"
+      ? storedValue
+      : Boolean(state.dietTable[day]?.followed);
+    followCell.appendChild(followCheckbox);
+    row.appendChild(followCell);
 
     elements.dietTableBody.appendChild(row);
   }
@@ -124,7 +180,7 @@ function renderLatestMeasure() {
     return;
   }
   elements.measureLatest.textContent =
-    `Ultimo registro - Peso: ${latest.weight} kg | Abdominal: ${latest.abdomen} cm | Cintura: ${latest.waist} cm`;
+    `Último registro - Peso: ${latest.weight} kg | Abdominal: ${latest.abdomen} cm | Cintura: ${latest.waist} cm`;
 }
 
 function renderGoals() {
@@ -132,7 +188,7 @@ function renderGoals() {
   elements.goalWeekly.value = state.goals.weekly || "";
   elements.goalMonthly.value = state.goals.monthly || "";
   elements.goalPreview.textContent =
-    `Diaria: ${state.goals.daily || "-"} km | Semanal: ${state.goals.weekly || "-"} km | Mensal: ${state.goals.monthly || "-"} km`;
+    `Diária: ${state.goals.daily || "-"} km | Semanal: ${state.goals.weekly || "-"} km | Mensal: ${state.goals.monthly || "-"} km`;
 }
 
 function getLast30DaysStats() {
@@ -159,15 +215,15 @@ function render30DayGoalStatus() {
   const totalRounded = stats.totalKm.toFixed(1);
 
   if (monthlyGoal <= 0) {
-    elements.goal30DayStatus.textContent = `Ultimos 30 dias: ${totalRounded} km registrados (${stats.daysLogged} dia(s)). Defina a meta mensal para comparar.`;
+    elements.goal30DayStatus.textContent = `Últimos 30 dias: ${totalRounded} km registrados (${stats.daysLogged} dia(s)). Defina a meta mensal para comparar.`;
     return;
   }
 
   const reached = stats.totalKm >= monthlyGoal;
   const diff = Math.abs(monthlyGoal - stats.totalKm).toFixed(1);
   elements.goal30DayStatus.textContent = reached
-    ? `Ultimos 30 dias: ${totalRounded} km (${stats.daysLogged} dia(s)). Meta mensal atingida! Sobrou ${diff} km.`
-    : `Ultimos 30 dias: ${totalRounded} km (${stats.daysLogged} dia(s)). Faltam ${diff} km para atingir a meta mensal.`;
+    ? `Últimos 30 dias: ${totalRounded} km (${stats.daysLogged} dia(s)). Meta mensal atingida! Sobrou ${diff} km.`
+    : `Últimos 30 dias: ${totalRounded} km (${stats.daysLogged} dia(s)). Faltam ${diff} km para atingir a meta mensal.`;
 }
 
 function renderTodayRide() {
@@ -182,29 +238,24 @@ function renderTodayRide() {
   elements.todayRidePreview.textContent = `${todayEntry.km} km registrados hoje.`;
 }
 
-function countFilledDietCells(tableData) {
-  let filled = 0;
-  for (const day of DAYS) {
-    for (const meal of MEAL_COLUMNS) {
-      if ((tableData[day]?.[meal.key] || "").trim()) {
-        filled += 1;
-      }
-    }
-  }
-  return filled;
-}
-
 function upsertDietWeeklySnapshot(tableData) {
   const now = new Date();
   const weekStart = getWeekStart(now);
   const weekKey = toDateKey(weekStart);
-  const filledCells = countFilledDietCells(tableData);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekEnd.getDate() + 6);
+  const followedDays = Object.entries(state.dietFollowByDate).reduce((sum, [dateKey, value]) => {
+    if (!value) return sum;
+    const date = new Date(`${dateKey}T00:00:00`);
+    if (Number.isNaN(date.getTime())) return sum;
+    return date >= weekStart && date <= weekEnd ? sum + 1 : sum;
+  }, 0);
   const existingIndex = state.dietHistory.findIndex((entry) => entry.weekKey === weekKey);
 
   if (existingIndex >= 0) {
-    state.dietHistory[existingIndex] = { weekKey, filledCells, savedAt: now.toISOString() };
+    state.dietHistory[existingIndex] = { weekKey, followedDays, savedAt: now.toISOString() };
   } else {
-    state.dietHistory.unshift({ weekKey, filledCells, savedAt: now.toISOString() });
+    state.dietHistory.unshift({ weekKey, followedDays, savedAt: now.toISOString() });
   }
   state.dietHistory = state.dietHistory.slice(0, 24);
 }
@@ -221,7 +272,7 @@ function getOrCreateWeekBucket(buckets, weekKey) {
       rideKm: 0,
       rideDays: 0,
       latestMeasure: null,
-      dietFilledCells: null,
+      dietFollowedDays: null,
     };
   }
   return buckets[weekKey];
@@ -250,14 +301,15 @@ function renderWeeklyReport() {
 
   for (const snapshot of state.dietHistory) {
     const bucket = getOrCreateWeekBucket(buckets, snapshot.weekKey);
-    bucket.dietFilledCells = snapshot.filledCells;
+    bucket.dietFollowedDays = snapshot.followedDays ?? 0;
   }
 
   const weeks = Object.values(buckets).sort((a, b) => (a.weekKey < b.weekKey ? 1 : -1)).slice(0, 10);
+  latestWeeklyReportRows = [];
   elements.weeklyReportList.innerHTML = "";
 
   if (!weeks.length) {
-    elements.weeklyReportList.innerHTML = '<p class="muted">Sem dados suficientes para montar relatorio semanal.</p>';
+    elements.weeklyReportList.innerHTML = '<p class="muted">Sem dados suficientes para montar relatório semanal.</p>';
     return;
   }
 
@@ -271,14 +323,23 @@ function renderWeeklyReport() {
         ? week.rideKm >= weeklyGoal
           ? `Meta semanal atingida (+${(week.rideKm - weeklyGoal).toFixed(1)} km)`
           : `Faltaram ${(weeklyGoal - week.rideKm).toFixed(1)} km para a meta semanal`
-        : "Meta semanal nao definida";
+        : "Meta semanal não definida";
 
     const measureText = week.latestMeasure
-      ? `Peso ${week.latestMeasure.weight} kg | Abd ${week.latestMeasure.abdomen} cm | Cintura ${week.latestMeasure.waist} cm`
+      ? `Peso ${week.latestMeasure.weight} kg | Abdômen ${week.latestMeasure.abdomen} cm | Cintura ${week.latestMeasure.waist} cm`
       : "Sem medidas registradas";
 
     const dietText =
-      week.dietFilledCells === null ? "Sem dieta salva na semana" : `${week.dietFilledCells}/${DAYS.length * MEAL_COLUMNS.length} campos preenchidos`;
+      week.dietFollowedDays === null ? "Sem dieta salva na semana" : `${week.dietFollowedDays}/7 dias seguidos`;
+
+    latestWeeklyReportRows.push({
+      title: `Semana ${formatDatePtBr(week.start)} - ${formatDatePtBr(week.end)}`,
+      rideText: `${rideTotal} km em ${week.rideDays} dia(s)`,
+      weekGoalStatus,
+      measureText,
+      dietText,
+      rideDays: week.rideDays,
+    });
 
     item.innerHTML = `
       <h3>Semana ${formatDatePtBr(week.start)} - ${formatDatePtBr(week.end)}</h3>
@@ -290,23 +351,289 @@ function renderWeeklyReport() {
   }
 }
 
-function setupEvents() {
-  elements.dietSaveTable.addEventListener("click", () => {
-    const allCells = document.querySelectorAll(".diet-cell");
-    const nextTable = createEmptyDietTable();
+function getOrCreateMonthBucket(buckets, monthKey) {
+  if (!buckets[monthKey]) {
+    buckets[monthKey] = {
+      monthKey,
+      rideKm: 0,
+      rideDays: 0,
+      firstWeightEntry: null,
+      lastWeightEntry: null,
+      latestAbdomen: null,
+      latestWaist: null,
+      dietFollowedSnapshots: [],
+      dietFollowedDaysInMonth: 0,
+    };
+  }
+  return buckets[monthKey];
+}
 
-    for (const cell of allCells) {
-      const day = cell.dataset.day;
-      const period = cell.dataset.period;
-      if (!day || !period) continue;
-      nextTable[day][period] = cell.value.trim();
+function renderMonthlyReport() {
+  const buckets = {};
+  const monthlyGoal = Number.parseFloat(state.goals.monthly || "0");
+
+  for (const ride of state.ridesHistory) {
+    const monthKey = getMonthKey(`${ride.date}T00:00:00`);
+    const bucket = getOrCreateMonthBucket(buckets, monthKey);
+    bucket.rideKm += Number.parseFloat(ride.km || "0");
+    bucket.rideDays += 1;
+  }
+
+  for (const measure of state.measurements) {
+    const monthKey = getMonthKey(measure.createdAt);
+    const bucket = getOrCreateMonthBucket(buckets, monthKey);
+    const measureDate = new Date(measure.createdAt);
+    const weightValue = Number.parseFloat(measure.weight || "0");
+
+    if (!bucket.firstWeightEntry || measureDate < new Date(bucket.firstWeightEntry.createdAt)) {
+      bucket.firstWeightEntry = { createdAt: measure.createdAt, weight: weightValue };
+    }
+    if (!bucket.lastWeightEntry || measureDate > new Date(bucket.lastWeightEntry.createdAt)) {
+      bucket.lastWeightEntry = { createdAt: measure.createdAt, weight: weightValue };
+      bucket.latestAbdomen = measure.abdomen;
+      bucket.latestWaist = measure.waist;
+    }
+  }
+
+  for (const snapshot of state.dietHistory) {
+    const monthKey = getMonthKey(`${snapshot.weekKey}T00:00:00`);
+    const bucket = getOrCreateMonthBucket(buckets, monthKey);
+    bucket.dietFollowedSnapshots.push(snapshot.followedDays ?? 0);
+  }
+
+  for (const [dateKey, value] of Object.entries(state.dietFollowByDate)) {
+    if (!value) continue;
+    const monthKey = getMonthKey(`${dateKey}T00:00:00`);
+    const bucket = getOrCreateMonthBucket(buckets, monthKey);
+    bucket.dietFollowedDaysInMonth += 1;
+  }
+
+  const months = Object.values(buckets).sort((a, b) => (a.monthKey < b.monthKey ? 1 : -1)).slice(0, 12);
+  latestMonthlyReportRows = [];
+  elements.monthlyReportList.innerHTML = "";
+
+  if (!months.length) {
+    elements.monthlyReportList.innerHTML = '<p class="muted">Sem dados suficientes para montar relatório mensal.</p>';
+    return;
+  }
+
+  for (const month of months) {
+    const item = document.createElement("article");
+    item.className = "weekly-report-item";
+
+    const totalKm = month.rideKm.toFixed(1);
+    const monthlyGoalStatus =
+      monthlyGoal > 0
+        ? month.rideKm >= monthlyGoal
+          ? `Meta mensal atingida (+${(month.rideKm - monthlyGoal).toFixed(1)} km)`
+          : `Faltaram ${(monthlyGoal - month.rideKm).toFixed(1)} km para a meta mensal`
+        : "Meta mensal não definida";
+
+    let weightLossText = "Sem dados de peso suficientes no mês";
+    if (month.firstWeightEntry && month.lastWeightEntry) {
+      const delta = month.firstWeightEntry.weight - month.lastWeightEntry.weight;
+      if (delta > 0) {
+        weightLossText = `Perda total: ${delta.toFixed(1)} kg`;
+      } else if (delta < 0) {
+        weightLossText = `Houve ganho: ${Math.abs(delta).toFixed(1)} kg`;
+      } else {
+        weightLossText = "Peso se manteve estável no mês";
+      }
     }
 
-    state.dietTable = nextTable;
-    upsertDietWeeklySnapshot(nextTable);
+    const bodyText =
+      month.latestAbdomen && month.latestWaist
+        ? `Ultimas medidas: Abd ${month.latestAbdomen} cm | Cintura ${month.latestWaist} cm`
+        : "Sem medidas de abdômen/cintura no mês";
+
+    const dietText = month.dietFollowedDaysInMonth > 0
+      ? `${month.dietFollowedDaysInMonth} dia(s) seguidos marcados no mês`
+      : "Sem dia seguido marcado no mês";
+
+    latestMonthlyReportRows.push({
+      title: formatMonthLabel(month.monthKey),
+      rideText: `${totalKm} km em ${month.rideDays} dia(s)`,
+      monthlyGoalStatus,
+      weightLossText,
+      bodyText,
+      dietText,
+      rideDays: month.rideDays,
+      dietFollowDays: month.dietFollowedDaysInMonth,
+    });
+
+    item.innerHTML = `
+      <h3>${formatMonthLabel(month.monthKey)}</h3>
+      <p><strong>Pedalada:</strong> ${totalKm} km em ${month.rideDays} dia(s) | ${monthlyGoalStatus}</p>
+      <p><strong>Peso:</strong> ${weightLossText}</p>
+      <p><strong>Corpo:</strong> ${bodyText}</p>
+      <p><strong>Dieta:</strong> ${dietText}</p>
+    `;
+    elements.monthlyReportList.appendChild(item);
+  }
+}
+
+function generatePdfReport({ title, fileName, summaryLines, sectionRows }) {
+  if (!window.jspdf?.jsPDF) {
+    alert("Não foi possível exportar PDF agora. Recarregue a página e tente novamente.");
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  let y = 14;
+  const margin = 12;
+  const maxWidth = 186;
+
+  const writeWrapped = (text, size = 11, bold = false) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    doc.setFontSize(size);
+    const lines = doc.splitTextToSize(text, maxWidth);
+    for (const line of lines) {
+      if (y > 285) {
+        doc.addPage();
+        y = 14;
+      }
+      doc.text(line, margin, y);
+      y += 5;
+    }
+  };
+
+  writeWrapped(`Quel Fit - ${title}`, 14, true);
+  y += 1;
+  writeWrapped(`Gerado em ${new Date().toLocaleString("pt-BR")}`, 10, false);
+  y += 2;
+
+  for (const line of summaryLines) {
+    writeWrapped(line, 11, false);
+  }
+
+  y += 2;
+  for (const row of sectionRows) {
+    writeWrapped(row.title, 12, true);
+    for (const line of row.lines) {
+      writeWrapped(`- ${line}`, 10, false);
+    }
+    y += 2;
+  }
+
+  doc.save(fileName);
+}
+
+function exportWeeklyPdf() {
+  if (!latestWeeklyReportRows.length) {
+    alert("Sem dados semanais para exportar.");
+    return;
+  }
+
+  const totalRideDays = latestWeeklyReportRows.reduce((sum, row) => sum + row.rideDays, 0);
+  const totalPeriodDays = latestWeeklyReportRows.length * 7;
+
+  generatePdfReport({
+    title: "Relatório Semanal",
+    fileName: `quel-fit-relatorio-semanal-${getTodayKey()}.pdf`,
+    summaryLines: [
+      `Semanas exportadas: ${latestWeeklyReportRows.length}`,
+      `Dias do período exportado: ${totalPeriodDays}`,
+      `Dias com registro de pedalada exportados: ${totalRideDays}`,
+    ],
+    sectionRows: latestWeeklyReportRows.map((row) => ({
+      title: row.title,
+      lines: [
+        `Pedalada: ${row.rideText} | ${row.weekGoalStatus}`,
+        `Medidas: ${row.measureText}`,
+        `Dieta: ${row.dietText}`,
+      ],
+    })),
+  });
+}
+
+function exportMonthlyPdf() {
+  if (!latestMonthlyReportRows.length) {
+    alert("Sem dados mensais para exportar.");
+    return;
+  }
+
+  const totalRideDays = latestMonthlyReportRows.reduce((sum, row) => sum + row.rideDays, 0);
+  const totalDietFollowDays = latestMonthlyReportRows.reduce((sum, row) => sum + row.dietFollowDays, 0);
+
+  generatePdfReport({
+    title: "Relatório Mensal",
+    fileName: `quel-fit-relatorio-mensal-${getTodayKey()}.pdf`,
+    summaryLines: [
+      `Meses exportados: ${latestMonthlyReportRows.length}`,
+      `Dias com registro de pedalada exportados: ${totalRideDays}`,
+      `Dias seguidos marcados exportados: ${totalDietFollowDays}`,
+    ],
+    sectionRows: latestMonthlyReportRows.map((row) => ({
+      title: row.title,
+      lines: [
+        `Pedalada: ${row.rideText} | ${row.monthlyGoalStatus}`,
+        `Peso: ${row.weightLossText}`,
+        `Corpo: ${row.bodyText}`,
+        `Dieta: ${row.dietText}`,
+      ],
+    })),
+  });
+}
+
+function buildDietTableFromDom() {
+  const nextTable = createEmptyDietTable();
+  const allCells = document.querySelectorAll(".diet-cell");
+  const followCheckboxes = document.querySelectorAll(".diet-follow-checkbox");
+
+  for (const cell of allCells) {
+    const day = cell.dataset.day;
+    const period = cell.dataset.period;
+    if (!day || !period) continue;
+    nextTable[day][period] = cell.value.trim();
+  }
+
+  for (const checkbox of followCheckboxes) {
+    const day = checkbox.dataset.day;
+    if (!day) continue;
+    nextTable[day].followed = checkbox.checked;
+  }
+
+  return nextTable;
+}
+
+function persistDietFromDom(showFeedback = false) {
+  const nextTable = buildDietTableFromDom();
+  for (const day of DAYS) {
+    const dayKey = getDateKeyForWeekday(day);
+    state.dietFollowByDate[dayKey] = Boolean(nextTable[day]?.followed);
+  }
+  state.dietTable = nextTable;
+  upsertDietWeeklySnapshot(nextTable);
+  saveState();
+  renderWeeklyReport();
+  renderMonthlyReport();
+
+  if (showFeedback) {
+    alert("Tabela da dieta salva.");
+  }
+}
+
+function setupEvents() {
+  elements.dietSaveTable.addEventListener("click", () => {
+    persistDietFromDom(true);
+  });
+
+  elements.dietTableBody.addEventListener("change", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement) || !target.classList.contains("diet-follow-checkbox")) {
+      return;
+    }
+
+    const day = target.dataset.day;
+    if (!day) return;
+    state.dietTable[day].followed = target.checked;
+    state.dietFollowByDate[getDateKeyForWeekday(day)] = target.checked;
+
+    upsertDietWeeklySnapshot(state.dietTable);
     saveState();
     renderWeeklyReport();
-    alert("Tabela da dieta salva.");
+    renderMonthlyReport();
   });
 
   elements.measureSave.addEventListener("click", () => {
@@ -331,6 +658,7 @@ function setupEvents() {
     saveState();
     renderLatestMeasure();
     renderWeeklyReport();
+    renderMonthlyReport();
   });
 
   elements.goalSave.addEventListener("click", () => {
@@ -341,6 +669,7 @@ function setupEvents() {
     renderGoals();
     render30DayGoalStatus();
     renderWeeklyReport();
+    renderMonthlyReport();
     alert("Metas salvas.");
   });
 
@@ -362,8 +691,12 @@ function setupEvents() {
     renderTodayRide();
     render30DayGoalStatus();
     renderWeeklyReport();
+    renderMonthlyReport();
     alert("Pedalada de hoje salva.");
   });
+
+  elements.weeklyExportPdf.addEventListener("click", exportWeeklyPdf);
+  elements.monthlyExportPdf.addEventListener("click", exportMonthlyPdf);
 }
 
 function bootstrap() {
@@ -375,6 +708,7 @@ function bootstrap() {
   renderTodayRide();
   render30DayGoalStatus();
   renderWeeklyReport();
+  renderMonthlyReport();
   setupEvents();
 }
 

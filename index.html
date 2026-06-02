@@ -22,10 +22,11 @@
             <thead>
               <tr>
                 <th>Dia</th>
-                <th>Cafe da manha <small>09h</small></th>
-                <th>Almoco <small>12h</small></th>
-                <th>Cafe da tarde <small>15h</small></th>
+                <th>Café da manhã <small>09h</small></th>
+                <th>Almoço <small>12h</small></th>
+                <th>Café da tarde <small>15h</small></th>
                 <th>Janta <small>18h</small></th>
+                <th>Dia seguido?</th>
               </tr>
             </thead>
             <tbody id="diet-table-body"></tbody>
@@ -58,7 +59,7 @@
         <h2>Metas de pedalada</h2>
         <div class="grid">
           <label>
-            Meta diaria (km)
+            Meta diária (km)
             <input id="goal-daily" type="number" step="0.1" placeholder="Ex.: 10" />
           </label>
           <label>
@@ -84,13 +85,23 @@
       </section>
 
       <section class="card">
-        <h2>Relatorio semanal</h2>
+        <h2>Relatório semanal</h2>
+        <button id="weekly-export-pdf" class="btn btn-secondary">Exportar relatório semanal (PDF)</button>
         <div id="weekly-report-list" class="weekly-report-list">
-          <p class="muted">Sem dados suficientes para montar relatorio semanal.</p>
+          <p class="muted">Sem dados suficientes para montar relatório semanal.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Relatório mensal</h2>
+        <button id="monthly-export-pdf" class="btn btn-secondary">Exportar relatório mensal (PDF)</button>
+        <div id="monthly-report-list" class="weekly-report-list">
+          <p class="muted">Sem dados suficientes para montar relatório mensal.</p>
         </div>
       </section>
     </main>
 
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>

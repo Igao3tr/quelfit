@@ -245,6 +245,12 @@ select:focus {
   transform: translateY(-1px);
 }
 
+.btn-secondary {
+  margin-bottom: 10px;
+  background: linear-gradient(135deg, #6cb6a6 0%, #4ca18f 55%, #2f8578 100%);
+  box-shadow: 0 8px 16px rgba(47, 133, 120, 0.2);
+}
+
 .list {
   margin: 12px 0 0;
   padding-left: 18px;
@@ -274,7 +280,7 @@ select:focus {
 .diet-table {
   width: 100%;
   border-collapse: collapse;
-  min-width: 980px;
+  min-width: 1120px;
 }
 
 .diet-table th,
@@ -332,6 +338,18 @@ select:focus {
   border-color: var(--accent);
 }
 
+.diet-follow-cell {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.diet-follow-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: #2d8f6f;
+  cursor: pointer;
+}
+
 .weekly-report-list {
   display: grid;
   gap: 10px;
@@ -362,6 +380,76 @@ select:focus {
     width: 96px;
     height: 96px;
     opacity: 0.78;
+  }
+
+  .table-wrap {
+    overflow: visible;
+    border: none;
+    background: transparent;
+    box-shadow: none;
+    margin-bottom: 6px;
+  }
+
+  .diet-table {
+    min-width: 0;
+    display: block;
+  }
+
+  .diet-table thead {
+    display: none;
+  }
+
+  .diet-table tbody {
+    display: block;
+  }
+
+  .diet-table .diet-row {
+    display: block;
+    margin-bottom: 10px;
+    border: 1px solid #d8ece4;
+    border-radius: 12px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 4px 12px rgba(34, 97, 89, 0.1);
+  }
+
+  .diet-table td {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    align-items: center;
+    gap: 8px;
+    border-right: none;
+    border-bottom: 1px solid #e3f1ec;
+    padding: 8px 10px;
+  }
+
+  .diet-table td::before {
+    content: attr(data-label);
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #2f5c57;
+  }
+
+  .diet-day {
+    background: #edf9f4;
+    font-size: 1rem;
+    font-weight: 800;
+  }
+
+  .diet-day::before {
+    content: "";
+  }
+
+  .diet-row td:last-child {
+    border-bottom: none;
+  }
+
+  .diet-cell {
+    min-height: 56px;
+  }
+
+  .diet-follow-cell {
+    justify-items: start;
   }
 }
 
