@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quel Fit</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <img class="tucaninho tucaninho-top-left" src="./tucano_gordinho.png" alt="Tucaninho decorativo" />
+    <img class="tucaninho tucaninho-top-right" src="./tucano_gordinho.png" alt="Tucaninho decorativo" />
+    <main class="app-shell">
+      <header class="hero">
+        <h1>Quel Fit</h1>
+        <p>seu quel painel de quel dietas, quel medidas e quel pedaladinhas</p>
+      </header>
+
+      <section class="card">
+        <h2>Dieta semanal em tabela</h2>
+        <div class="table-wrap">
+          <table class="diet-table">
+            <thead>
+              <tr>
+                <th>Dia</th>
+                <th>Cafe da manha <small>09h</small></th>
+                <th>Almoco <small>12h</small></th>
+                <th>Cafe da tarde <small>15h</small></th>
+                <th>Janta <small>18h</small></th>
+              </tr>
+            </thead>
+            <tbody id="diet-table-body"></tbody>
+          </table>
+        </div>
+        <button id="diet-save-table" class="btn">Salvar tabela da dieta</button>
+      </section>
+
+      <section class="card">
+        <h2>Medidas corporais</h2>
+        <div class="grid">
+          <label>
+            Peso (kg)
+            <input id="measure-weight" type="number" step="0.1" />
+          </label>
+          <label>
+            Abdominal (cm)
+            <input id="measure-abdomen" type="number" step="0.1" />
+          </label>
+          <label>
+            Cintura (cm)
+            <input id="measure-waist" type="number" step="0.1" />
+          </label>
+        </div>
+        <button id="measure-save" class="btn">Salvar medidas</button>
+        <p id="measure-latest" class="muted">Nenhuma medida registrada ainda.</p>
+      </section>
+
+      <section class="card">
+        <h2>Metas de pedalada</h2>
+        <div class="grid">
+          <label>
+            Meta diaria (km)
+            <input id="goal-daily" type="number" step="0.1" placeholder="Ex.: 10" />
+          </label>
+          <label>
+            Meta semanal (km)
+            <input id="goal-weekly" type="number" step="0.1" placeholder="Ex.: 45" />
+          </label>
+          <label>
+            Meta mensal (km)
+            <input id="goal-monthly" type="number" step="0.1" placeholder="Ex.: 180" />
+          </label>
+        </div>
+        <button id="goal-save" class="btn">Salvar metas</button>
+        <p id="goal-preview" class="muted"></p>
+        <p id="goal-30day-status" class="muted"></p>
+        <div class="grid">
+          <label>
+            Quantos km pedalou hoje?
+            <input id="today-ride-km" type="number" step="0.1" placeholder="Ex.: 12.5" />
+          </label>
+        </div>
+        <button id="today-ride-save" class="btn">Salvar pedalada de hoje</button>
+        <p id="today-ride-preview" class="muted">Nenhuma pedalada registrada hoje.</p>
+      </section>
+
+      <section class="card">
+        <h2>Relatorio semanal</h2>
+        <div id="weekly-report-list" class="weekly-report-list">
+          <p class="muted">Sem dados suficientes para montar relatorio semanal.</p>
+        </div>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
